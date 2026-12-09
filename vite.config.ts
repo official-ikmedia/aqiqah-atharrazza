@@ -40,6 +40,9 @@ export default defineConfig(() => {
         },
       },
     ],
+    optimizeDeps: {
+      include: ['firebase/app', 'firebase/auth', 'firebase/firestore', 'qrcode'],
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

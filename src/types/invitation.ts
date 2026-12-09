@@ -35,6 +35,11 @@ export interface InvitationData {
   closingNote: string;
   showGiftSection: boolean;
   giftAccounts: GiftAccount[];
+  qrisEnabled?: boolean;
+  qrisMerchantName?: string;
+  qrisNmid?: string;
+  qrisPayload?: string;
+  qrisImageUrl?: string;
   musicEnabled?: boolean;
   customMusicUrl?: string;
 }

@@ -3,12 +3,14 @@ import { Check, Copy, Gift, Send } from 'lucide-react';
 import { AttendanceStatus, GuestWish, InvitationData } from '../types/invitation';
 import { formatWhatsAppNumber } from '../utils/calendar';
 import { GiftProviderLogo } from './GiftLogos';
+import { QrisGiftCard } from './QrisGiftCard';
 import { SectionReveal } from './SectionReveal';
 
 interface RsvpWishesSectionProps {
   data: InvitationData;
   wishes: GuestWish[];
-  onAddWish: (wish: Omit<GuestWish, 'id' | 'createdAt'>) => void;
+  wishesLoading?: boolean;
+  onAddWish: (wish: Omit<GuestWish, 'id' | 'createdAt'>) => Promise<void>;
   defaultGuestName: string;
 }
 
@@ -31,6 +33,7 @@ function formatWishDate(iso: string): string {
 export function RsvpWishesSection({
   data,
   wishes,
+  wishesLoading = false,
   onAddWish,
   defaultGuestName,
 }: RsvpWishesSectionProps) {
@@ -40,12 +43,15 @@ export function RsvpWishesSection({
   const [attendance, setAttendance] = useState<AttendanceStatus>('Hadir');
   const [guestsCount, setGuestsCount] = useState<number>(2);
   const [message, setMessage] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedNotice, setSubmittedNotice] = useState(false);
   const [formError, setFormError] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+
     const trimmedName = name.trim();
     const trimmedMsg = message.trim();
 
@@ -55,16 +61,23 @@ export function RsvpWishesSection({
     }
 
     setFormError('');
-    onAddWish({
-      name: trimmedName,
-      attendance,
-      guestsCount: attendance === 'Berhalangan' ? 0 : guestsCount,
-      message: trimmedMsg,
-    });
+    setIsSubmitting(true);
+    try {
+      await onAddWish({
+        name: trimmedName,
+        attendance,
+        guestsCount: attendance === 'Berhalangan' ? 0 : guestsCount,
+        message: trimmedMsg,
+      });
 
-    setMessage('');
-    setSubmittedNotice(true);
-    window.setTimeout(() => setSubmittedNotice(false), 4000);
+      setMessage('');
+      setSubmittedNotice(true);
+      window.setTimeout(() => setSubmittedNotice(false), 4500);
+    } catch {
+      setFormError('Gagal mengirim ucapan. Periksa koneksi internet Anda lalu coba kembali.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const whatsappRsvpUrl = (() => {
@@ -202,17 +215,18 @@ export function RsvpWishesSection({
 
               {submittedNotice && (
                 <p role="status" className="text-xs font-medium text-[#DFBE7A]">
-                  Terima kasih, ucapan &amp; konfirmasi Anda telah tercatat di halaman ini.
+                  Terima kasih, ucapan &amp; konfirmasi Anda telah tersimpan secara online.
                 </p>
               )}
 
               <div className="space-y-2.5 pt-1">
                 <button
                   type="submit"
-                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-[#0F273B] bg-[#DFBE7A] hover:bg-[#C99E52] rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAF5EA]"
+                  disabled={isSubmitting}
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-[#0F273B] bg-[#DFBE7A] hover:bg-[#C99E52] disabled:opacity-65 disabled:cursor-not-allowed rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAF5EA]"
                 >
                   <Send className="w-4 h-4" />
-                  <span>Kirim Ucapan &amp; RSVP</span>
+                  <span>{isSubmitting ? 'Mengirim Ucapan...' : 'Kirim Ucapan & RSVP'}</span>
                 </button>
 
                 {data.whatsappNumber.trim() !== '' && (
@@ -240,7 +254,13 @@ export function RsvpWishesSection({
               </span>
             </div>
 
-            {wishes.length === 0 ? (
+            {wishesLoading ? (
+              <div className="bg-[#FDFBF6] border border-[#C99E52]/30 rounded-xl p-8 space-y-3">
+                <div className="h-4 w-36 bg-[#E5D4B7]/60 rounded" />
+                <div className="h-3 w-full bg-[#E5D4B7]/45 rounded" />
+                <div className="h-3 w-4/5 bg-[#E5D4B7]/45 rounded" />
+              </div>
+            ) : wishes.length === 0 ? (
               <div className="bg-[#FDFBF6] border border-[#C99E52]/30 rounded-xl p-8 text-center">
                 <p className="text-sm text-[#3D4C53]">
                   Belum ada ucapan tertulis. Jadilah yang pertama mengirimkan doa untuk {data.babyNickname}.
@@ -278,8 +298,8 @@ export function RsvpWishesSection({
           </div>
         </div>
 
-        {/* Tanda Terima Kasih: Bank BRI, Bank Sulselbar, dan DANA */}
-        {data.showGiftSection && activeGiftAccounts.length > 0 && (
+        {/* Tanda Terima Kasih: Bank BRI, Bank Sulselbar, DANA, dan QRIS */}
+        {data.showGiftSection && (activeGiftAccounts.length > 0 || data.qrisEnabled !== false) && (
           <div className="mt-16">
             <div className="text-center max-w-xl mx-auto mb-8">
               <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#F2E8D5] text-[#936829] mb-3">
@@ -293,49 +313,53 @@ export function RsvpWishesSection({
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {activeGiftAccounts.map((acc) => {
-                const isCopied = copiedId === acc.id;
-                return (
-                  <div
-                    key={acc.id}
-                    className="bg-[#FDFBF6] border border-[#C99E52]/40 rounded-2xl p-6 flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="pb-4 border-b border-[#C99E52]/25 mb-4">
-                        <GiftProviderLogo provider={acc.provider} />
+            {activeGiftAccounts.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                {activeGiftAccounts.map((acc) => {
+                  const isCopied = copiedId === acc.id;
+                  return (
+                    <div
+                      key={acc.id}
+                      className="bg-[#FDFBF6] border border-[#C99E52]/40 rounded-2xl p-6 flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="pb-4 border-b border-[#C99E52]/25 mb-4">
+                          <GiftProviderLogo provider={acc.provider} />
+                        </div>
+
+                        <p className="text-[11px] uppercase tracking-[0.16em] text-[#5F7363] font-semibold mb-1">
+                          {acc.provider === 'dana' ? 'Nomor Akun DANA' : 'Nomor Rekening'}
+                        </p>
+                        <p className="font-serif text-2xl font-semibold text-[#0F273B] tracking-wide tabular-nums mb-1.5">
+                          {acc.accountNumber}
+                        </p>
+                        <p className="text-sm text-[#3D4C53]">a.n. {acc.accountHolder}</p>
                       </div>
 
-                      <p className="text-[11px] uppercase tracking-[0.16em] text-[#5F7363] font-semibold mb-1">
-                        {acc.provider === 'dana' ? 'Nomor Akun DANA' : 'Nomor Rekening'}
-                      </p>
-                      <p className="font-serif text-2xl font-semibold text-[#0F273B] tracking-wide tabular-nums mb-1.5">
-                        {acc.accountNumber}
-                      </p>
-                      <p className="text-sm text-[#3D4C53]">a.n. {acc.accountHolder}</p>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyAccount(acc.id, acc.accountNumber)}
+                        className="mt-6 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#FAF5EA] bg-[#0F273B] hover:bg-[#173752] border border-[#C99E52]/45 rounded-lg transition-colors whitespace-nowrap"
+                      >
+                        {isCopied ? (
+                          <>
+                            <Check className="w-4 h-4 text-[#DFBE7A]" />
+                            <span>Nomor Tersalin</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-4 h-4" />
+                            <span>Salin Nomor</span>
+                          </>
+                        )}
+                      </button>
                     </div>
+                  );
+                })}
+              </div>
+            )}
 
-                    <button
-                      type="button"
-                      onClick={() => handleCopyAccount(acc.id, acc.accountNumber)}
-                      className="mt-6 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#FAF5EA] bg-[#0F273B] hover:bg-[#173752] border border-[#C99E52]/45 rounded-lg transition-colors whitespace-nowrap"
-                    >
-                      {isCopied ? (
-                        <>
-                          <Check className="w-4 h-4 text-[#DFBE7A]" />
-                          <span>Nomor Tersalin</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-4 h-4" />
-                          <span>Salin Nomor</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
+            {data.qrisEnabled !== false && <QrisGiftCard data={data} />}
           </div>
         )}
       </SectionReveal>

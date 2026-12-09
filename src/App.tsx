@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { AdminDashboard } from './components/AdminDashboard';
 import { BabyProfileSection } from './components/BabyProfileSection';
@@ -10,12 +11,20 @@ import { Navbar } from './components/Navbar';
 import { OpeningCover } from './components/OpeningCover';
 import { MosqueWaveFooter } from './components/Ornaments';
 import { RsvpWishesSection } from './components/RsvpWishesSection';
-import { DEFAULT_INVITATION, DEFAULT_WISHES } from './data/defaultInvitation';
+import { DEFAULT_INVITATION } from './data/defaultInvitation';
+import { auth, googleProvider } from './firebase';
+import {
+  createGuestWish,
+  deleteGuestWish,
+  fetchInvitationSettings,
+  saveInvitationSettings,
+  subscribeWishes,
+} from './services/invitationFirestore';
 import { GuestWish, InvitationData } from './types/invitation';
 import { islamicAudioEngine } from './utils/islamicAudio';
 
 const STORAGE_DATA_KEY = 'aqiqah_invitation_config_v5';
-const STORAGE_WISHES_KEY = 'aqiqah_guest_wishes_v3';
+const ADMIN_EMAIL = 'officialikmedia271@gmail.com';
 
 function getGuestNameFromUrl(): string {
   if (typeof window === 'undefined') {
@@ -63,25 +72,23 @@ export default function App() {
     return DEFAULT_INVITATION;
   });
 
-  const [wishes, setWishes] = useState<GuestWish[]>(() => {
-    if (typeof window === 'undefined') return DEFAULT_WISHES;
-    try {
-      const saved = window.localStorage.getItem(STORAGE_WISHES_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {
-      // Fallback to default wishes
-    }
-    return DEFAULT_WISHES;
-  });
-
+  const [wishes, setWishes] = useState<GuestWish[]>([]);
+  const [wishesLoading, setWishesLoading] = useState(true);
   const [guestName] = useState<string>(getGuestNameFromUrl);
   const [isOpened, setIsOpened] = useState(false);
   const [isDashboardMode, setIsDashboardMode] = useState<boolean>(isDashboardRoute);
   const [isMusicPlaying, setIsMusicPlaying] = useState(false);
   const [hasManuallyPausedMusic, setHasManuallyPausedMusic] = useState(false);
+
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authErrorMessage, setAuthErrorMessage] = useState('');
+  const [cloudSaveStatus, setCloudSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [cloudErrorMessage, setCloudErrorMessage] = useState('');
+
+  const isAdminUser = Boolean(
+    authUser && authUser.email === ADMIN_EMAIL && authUser.emailVerified
+  );
 
   useEffect(() => {
     const syncRoute = () => setIsDashboardMode(isDashboardRoute());
@@ -91,6 +98,42 @@ export default function App() {
       window.removeEventListener('hashchange', syncRoute);
       window.removeEventListener('popstate', syncRoute);
     };
+  }, []);
+
+  useEffect(() => {
+    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+      setAuthUser(user);
+    });
+    return unsubscribeAuth;
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void fetchInvitationSettings(DEFAULT_INVITATION)
+      .then((remoteSettings) => {
+        if (active) {
+          setInvitationData(remoteSettings);
+        }
+      })
+      .catch(() => {
+        // Keep bundled defaults if Firestore read fails
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const unsubscribeWishes = subscribeWishes(
+      (liveWishes) => {
+        setWishes(liveWishes);
+        setWishesLoading(false);
+      },
+      () => {
+        setWishesLoading(false);
+      }
+    );
+    return unsubscribeWishes;
   }, []);
 
   useEffect(() => {
@@ -108,20 +151,13 @@ export default function App() {
 
   const handleUpdateInvitation = (updated: InvitationData) => {
     setInvitationData(updated);
+    setCloudSaveStatus('idle');
     try {
       window.localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(updated));
     } catch {
       // Ignore storage quota errors
     }
   };
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_WISHES_KEY, JSON.stringify(wishes));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [wishes]);
 
   useEffect(() => {
     if (isDashboardMode) {
@@ -131,21 +167,58 @@ export default function App() {
     document.title = `Undangan Aqiqah ${invitationData.babyNickname} — ${invitationData.babyFullName}`;
   }, [invitationData.babyFullName, invitationData.babyNickname, isDashboardMode]);
 
-  const handleAddWish = (newWish: Omit<GuestWish, 'id' | 'createdAt'>) => {
-    const wishEntry: GuestWish = {
-      ...newWish,
-      id: `wish-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-    };
-    setWishes((prev) => [wishEntry, ...prev]);
+  const handleAddWish = async (newWish: Omit<GuestWish, 'id' | 'createdAt'>) => {
+    await createGuestWish(newWish);
   };
 
-  const handleDeleteWish = (id: string) => {
-    setWishes((prev) => prev.filter((item) => item.id !== id));
+  const handleDeleteWish = async (id: string) => {
+    await deleteGuestWish(id);
+  };
+
+  const handleSignInAdmin = async () => {
+    setAuthErrorMessage('');
+    setAuthLoading(true);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('auth/unauthorized-domain')) {
+        setAuthErrorMessage(
+          'Domain ini belum terdaftar di Firebase Console → Authentication → Authorized domains.'
+        );
+      } else {
+        setAuthErrorMessage('Login Google dibatalkan atau gagal. Silakan coba kembali.');
+      }
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setAuthLoading(true);
+    try {
+      await signOut(auth);
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSaveSettingsToCloud = async () => {
+    setCloudSaveStatus('saving');
+    setCloudErrorMessage('');
+    try {
+      await saveInvitationSettings(invitationData);
+      setCloudSaveStatus('saved');
+      window.setTimeout(() => setCloudSaveStatus('idle'), 3000);
+    } catch {
+      setCloudSaveStatus('error');
+      setCloudErrorMessage('Gagal menyimpan ke database online. Pastikan Anda masuk sebagai Admin.');
+    }
   };
 
   const handleResetConfig = () => {
     setInvitationData(DEFAULT_INVITATION);
+    setCloudSaveStatus('idle');
     try {
       window.localStorage.removeItem(STORAGE_DATA_KEY);
     } catch {
@@ -205,10 +278,20 @@ export default function App() {
         <AdminDashboard
           data={invitationData}
           wishes={wishes}
+          wishesLoading={wishesLoading}
+          authUserEmail={authUser?.email ?? null}
+          isAdminUser={isAdminUser}
+          authLoading={authLoading}
+          authErrorMessage={authErrorMessage}
+          cloudSaveStatus={cloudSaveStatus}
+          cloudErrorMessage={cloudErrorMessage}
           onUpdate={handleUpdateInvitation}
           onReset={handleResetConfig}
           onDeleteWish={handleDeleteWish}
           onOpenGuestPreview={handleOpenGuestPreview}
+          onSignInAdmin={handleSignInAdmin}
+          onSignOut={handleSignOut}
+          onSaveSettingsToCloud={handleSaveSettingsToCloud}
         />
       </MotionConfig>
     );
@@ -256,6 +339,7 @@ export default function App() {
                 <RsvpWishesSection
                   data={invitationData}
                   wishes={wishes}
+                  wishesLoading={wishesLoading}
                   onAddWish={handleAddWish}
                   defaultGuestName={guestName}
                 />

@@ -7,8 +7,11 @@ import {
   ExternalLink,
   FileSpreadsheet,
   Link2,
+  LogIn,
+  LogOut,
   MessageSquareHeart,
   RotateCcw,
+  Save,
   Search,
   Send,
   Settings,
@@ -21,10 +24,20 @@ import { AttendanceStatus, GuestWish, InvitationData } from '../types/invitation
 interface AdminDashboardProps {
   data: InvitationData;
   wishes: GuestWish[];
+  wishesLoading?: boolean;
+  authUserEmail?: string | null;
+  isAdminUser: boolean;
+  authLoading: boolean;
+  authErrorMessage?: string;
+  cloudSaveStatus: 'idle' | 'saving' | 'saved' | 'error';
+  cloudErrorMessage?: string;
   onUpdate: (updated: InvitationData) => void;
   onReset: () => void;
-  onDeleteWish: (id: string) => void;
+  onDeleteWish: (id: string) => Promise<void>;
   onOpenGuestPreview: () => void;
+  onSignInAdmin: () => Promise<void>;
+  onSignOut: () => Promise<void>;
+  onSaveSettingsToCloud: () => Promise<void>;
 }
 
 type DashboardSection = 'overview' | 'edit' | 'guest-link' | 'deploy';
@@ -63,10 +76,20 @@ function sanitizeBaseUrlInput(raw: string): string {
 export function AdminDashboard({
   data,
   wishes,
+  wishesLoading = false,
+  authUserEmail,
+  isAdminUser,
+  authLoading,
+  authErrorMessage,
+  cloudSaveStatus,
+  cloudErrorMessage,
   onUpdate,
   onReset,
   onDeleteWish,
   onOpenGuestPreview,
+  onSignInAdmin,
+  onSignOut,
+  onSaveSettingsToCloud,
 }: AdminDashboardProps) {
   const [activeSection, setActiveSection] = useState<DashboardSection>('overview');
   const [searchQuery, setSearchQuery] = useState('');
@@ -292,6 +315,53 @@ export const DEFAULT_WISHES: GuestWish[] = ${JSON.stringify(wishes, null, 2)};
 
         {/* Main Workspace */}
         <main className="flex-1 min-w-0 space-y-6">
+          {/* Admin Auth & Online Database Bar */}
+          <div className="bg-[#FDFBF6] border border-[#C99E52]/35 rounded-xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-xs font-semibold text-[#0F273B]">
+                {isAdminUser
+                  ? `Mode Admin Aktif · ${authUserEmail}`
+                  : authUserEmail
+                  ? `Masuk sebagai ${authUserEmail} (bukan akun admin)`
+                  : 'Database Ucapan Online Aktif'}
+              </p>
+              <p className="text-xs text-[#4A5D4E]">
+                {isAdminUser
+                  ? 'Anda dapat menghapus ucapan tamu dan menyimpan perubahan undangan langsung ke server online.'
+                  : 'Ucapan & RSVP dari HP tamu otomatis masuk ke sini secara real-time. Masuk sebagai Admin untuk mengelola atau menghapus data.'}
+              </p>
+              {authErrorMessage && (
+                <p role="alert" className="text-xs font-medium text-[#7B2D26] pt-1">
+                  {authErrorMessage}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {authUserEmail ? (
+                <button
+                  type="button"
+                  onClick={() => void onSignOut()}
+                  disabled={authLoading}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#F2E8D5] text-[#0F273B] border border-[#C99E52]/40 rounded-lg hover:bg-[#E5D4B7] whitespace-nowrap"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Keluar</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void onSignInAdmin()}
+                  disabled={authLoading}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0F273B] text-[#FAF5EA] rounded-lg hover:bg-[#173752] disabled:opacity-60 whitespace-nowrap"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>{authLoading ? 'Memproses...' : 'Masuk Admin (Google)'}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
           {activeSection === 'overview' && (
             <div className="space-y-6">
               {/* 4-column summary strip */}
@@ -365,7 +435,7 @@ export const DEFAULT_WISHES: GuestWish[] = ${JSON.stringify(wishes, null, 2)};
                       Daftar Ucapan &amp; Kehadiran Tamu
                     </h3>
                     <p className="text-xs text-[#4A5D4E]">
-                      Data ucapan tersimpan di browser perangkat ini
+                      Tersinkron otomatis secara real-time dari semua tamu undangan
                     </p>
                   </div>
 
@@ -415,13 +485,17 @@ export const DEFAULT_WISHES: GuestWish[] = ${JSON.stringify(wishes, null, 2)};
                   </div>
                 </div>
 
-                {filteredWishes.length === 0 ? (
+                {wishesLoading ? (
+                  <div className="p-8 text-center">
+                    <p className="text-sm text-[#4A5D4E]">Memuat data ucapan dari database online...</p>
+                  </div>
+                ) : filteredWishes.length === 0 ? (
                   <div className="p-8 text-center space-y-2">
                     <p className="text-sm font-medium text-[#0F273B]">
                       Belum ada data ucapan yang cocok
                     </p>
                     <p className="text-xs text-[#4A5D4E]">
-                      Coba ubah filter status kehadiran atau kata kunci pencarian.
+                      Ucapan baru yang dikirim tamu melalui form RSVP akan otomatis muncul di daftar ini.
                     </p>
                   </div>
                 ) : (
@@ -456,15 +530,17 @@ export const DEFAULT_WISHES: GuestWish[] = ${JSON.stringify(wishes, null, 2)};
                           </p>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => onDeleteWish(wish.id)}
-                          aria-label={`Hapus ucapan dari ${wish.name}`}
-                          className="self-start inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#7B2D26] hover:bg-[#7B2D26]/10 rounded-lg transition-colors shrink-0"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Hapus</span>
-                        </button>
+                        {isAdminUser && (
+                          <button
+                            type="button"
+                            onClick={() => void onDeleteWish(wish.id)}
+                            aria-label={`Hapus ucapan dari ${wish.name}`}
+                            className="self-start inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#7B2D26] hover:bg-[#7B2D26]/10 rounded-lg transition-colors shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Hapus</span>
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -481,10 +557,35 @@ export const DEFAULT_WISHES: GuestWish[] = ${JSON.stringify(wishes, null, 2)};
                     Edit Data Undangan
                   </h2>
                   <p className="text-xs sm:text-sm text-[#4A5D4E]">
-                    Setelah mengedit, klik <strong>Unduh Config</strong> lalu simpan sebagai <code className="px-1.5 py-0.5 bg-[#F2E8D5] rounded text-xs">src/data/defaultInvitation.ts</code> agar permanen bagi semua tamu.
+                    Masuk sebagai Admin lalu klik <strong>Simpan Online</strong> agar semua tamu melihat pembaruan langsung tanpa perlu upload ulang.
                   </p>
+                  {cloudSaveStatus === 'saved' && (
+                    <p className="text-xs font-medium text-[#4A5D4E] mt-1">
+                      Data undangan berhasil disimpan ke database online.
+                    </p>
+                  )}
+                  {cloudSaveStatus === 'error' && cloudErrorMessage && (
+                    <p role="alert" className="text-xs font-medium text-[#7B2D26] mt-1">
+                      {cloudErrorMessage}
+                    </p>
+                  )}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void (isAdminUser ? onSaveSettingsToCloud() : onSignInAdmin())}
+                    disabled={cloudSaveStatus === 'saving'}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#4A5D4E] text-[#FAF5EA] rounded-lg hover:bg-[#38473B] disabled:opacity-60 whitespace-nowrap"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>
+                      {cloudSaveStatus === 'saving'
+                        ? 'Menyimpan...'
+                        : isAdminUser
+                        ? 'Simpan Online'
+                        : 'Masuk Admin untuk Simpan'}
+                    </span>
+                  </button>
                   <button
                     type="button"
                     onClick={handleDownloadConfigTS}
@@ -747,6 +848,83 @@ export const DEFAULT_WISHES: GuestWish[] = ${JSON.stringify(wishes, null, 2)};
                   </div>
                 )}
 
+                {data.showGiftSection && (
+                  <div className="p-4 sm:p-5 bg-[#FAF5EA]/70 border border-[#C99E52]/35 rounded-xl space-y-4">
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <h4 className="text-xs sm:text-sm font-semibold text-[#0F273B]">
+                          QR Code QRIS (Pembayaran Digital)
+                        </h4>
+                        <p className="text-xs text-[#4A5D4E]">
+                          Atur QRIS Anda sendiri dengan mengisi kode teks QRIS (hasil scan QRIS asli Anda) atau link gambar QRIS.
+                        </p>
+                      </div>
+                      <label className="inline-flex items-center gap-2 text-xs font-medium text-[#0F273B] shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={data.qrisEnabled !== false}
+                          onChange={(e) => updateField('qrisEnabled', e.target.checked)}
+                          className="w-4 h-4 accent-[#0F273B]"
+                        />
+                        <span>Aktif</span>
+                      </label>
+                    </div>
+
+                    {data.qrisEnabled !== false && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-semibold text-[#4A5D4E] mb-1">
+                            Nama Penerima / Merchant QRIS
+                          </label>
+                          <input
+                            type="text"
+                            value={data.qrisMerchantName ?? ''}
+                            onChange={(e) => updateField('qrisMerchantName', e.target.value)}
+                            placeholder="Aqiqah Atharrazza Sayyid Ali"
+                            className="w-full px-3 py-2 text-sm bg-[#FDFBF6] border border-[#C99E52]/40 rounded-lg"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#4A5D4E] mb-1">
+                            NMID QRIS
+                          </label>
+                          <input
+                            type="text"
+                            value={data.qrisNmid ?? ''}
+                            onChange={(e) => updateField('qrisNmid', e.target.value)}
+                            placeholder="ID1020068912345"
+                            className="w-full px-3 py-2 text-sm bg-[#FDFBF6] border border-[#C99E52]/40 rounded-lg tabular-nums"
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="block text-xs font-semibold text-[#4A5D4E] mb-1">
+                            Kode Teks / Payload QRIS Asli Anda (opsional, mulai dengan 000201...)
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={data.qrisPayload ?? ''}
+                            onChange={(e) => updateField('qrisPayload', e.target.value)}
+                            placeholder="Tempelkan string QRIS dari aplikasi merchant / hasil baca QRIS Anda (kosongkan untuk memakai QRIS bawaan)."
+                            className="w-full px-3 py-2 text-xs sm:text-sm bg-[#FDFBF6] border border-[#C99E52]/40 rounded-lg font-mono"
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="block text-xs font-semibold text-[#4A5D4E] mb-1">
+                            URL Gambar QRIS Kustom (opsional, jika sudah mengunggah gambar QRIS sendiri)
+                          </label>
+                          <input
+                            type="text"
+                            value={data.qrisImageUrl ?? ''}
+                            onChange={(e) => updateField('qrisImageUrl', e.target.value)}
+                            placeholder="Contoh: ./assets/qris.png atau kosongkan untuk QR Code otomatis"
+                            className="w-full px-3 py-2 text-sm bg-[#FDFBF6] border border-[#C99E52]/40 rounded-lg"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="max-w-md">
                   <label className="block text-xs font-semibold text-[#4A5D4E] mb-1">
                     Nomor WhatsApp Orang Tua (untuk RSVP langsung)
@@ -916,14 +1094,13 @@ export const DEFAULT_WISHES: GuestWish[] = ${JSON.stringify(wishes, null, 2)};
 
               <div className="bg-[#FDFBF6] border border-[#C99E52]/35 rounded-xl p-5 sm:p-6 space-y-3">
                 <h3 className="text-base font-semibold text-[#0F273B]">
-                  01. Simpan Perubahan Data Secara Permanen
+                  01. Cara Kerja Database Online (Ucapan Tamu &amp; Edit Data)
                 </h3>
                 <p>
-                  Perubahan di tab <strong>Edit Undangan</strong> tersimpan sementara di browser Anda. Agar semua tamu melihat data terbaru, klik <strong>Unduh Config</strong> di pojok kanan atas, lalu gantikan file{' '}
-                  <code className="px-1.5 py-0.5 bg-[#F2E8D5] rounded text-xs font-mono">
-                    src/data/defaultInvitation.ts
-                  </code>{' '}
-                  di proyek Anda sebelum mengunggah atau membangun ulang (<code className="px-1.5 py-0.5 bg-[#F2E8D5] rounded text-xs font-mono">npm run build</code>).
+                  Ucapan dan RSVP dari semua tamu otomatis tersimpan secara online di database Firebase dan langsung muncul di halaman undangan maupun Dashboard ini meskipun di-host di GitHub Pages.
+                </p>
+                <p>
+                  Jika Anda ingin masuk sebagai <strong>Admin</strong> di alamat domain GitHub Pages Anda (<code className="px-1.5 py-0.5 bg-[#F2E8D5] rounded text-xs font-mono">nama-anda.github.io</code>) untuk menghapus ucapan atau menyimpan editan undangan secara online, pastikan domain <code className="px-1.5 py-0.5 bg-[#F2E8D5] rounded text-xs font-mono">nama-anda.github.io</code> sudah ditambahkan pada <em>Firebase Console → Authentication → Settings → Authorized domains</em>. (Untuk tamu yang membaca atau mengirim ucapan, tidak perlu login dan langsung bekerja otomatis).
                 </p>
               </div>
 

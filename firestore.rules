@@ -1,0 +1,145 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (
+          request.auth.token.email == 'officialikmedia271@gmail.com' &&
+          request.auth.token.email_verified == true
+        ) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidWish(data) {
+      return data.keys().hasAll(['name', 'attendance', 'guestsCount', 'message', 'createdAt']) &&
+        data.keys().hasOnly(['name', 'attendance', 'guestsCount', 'message', 'createdAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.attendance is string && data.attendance in ['Hadir', 'InsyaAllah Hadir', 'Berhalangan'] &&
+        data.guestsCount is int && data.guestsCount >= 0 && data.guestsCount <= 20 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 1000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidGiftAccountItem(item) {
+      return item is map &&
+        item.keys().hasAll(['id', 'provider', 'label', 'accountNumber', 'accountHolder', 'enabled']) &&
+        item.keys().hasOnly(['id', 'provider', 'label', 'accountNumber', 'accountHolder', 'enabled']) &&
+        item.id is string && item.id.size() >= 1 && item.id.size() <= 40 &&
+        item.provider is string && item.provider in ['bri', 'sulselbar', 'dana'] &&
+        item.label is string && item.label.size() >= 1 && item.label.size() <= 60 &&
+        item.accountNumber is string && item.accountNumber.size() <= 50 &&
+        item.accountHolder is string && item.accountHolder.size() <= 100 &&
+        item.enabled is bool;
+    }
+
+    function isValidInvitationSettings(data) {
+      return data.keys().hasAll([
+          'babyFullName', 'babyNickname', 'babyGenderLabel', 'fatherName',
+          'motherName', 'eventTitle', 'eventDateISO', 'eventDateDisplay',
+          'venueName', 'showGiftSection', 'giftAccounts', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'babyFullName', 'babyNickname', 'babyGenderLabel', 'childOrder',
+          'nameMeaning', 'birthDateText', 'birthTimeText', 'birthWeight',
+          'birthLength', 'fatherName', 'motherName', 'eventTitle',
+          'eventDateISO', 'eventDateDisplay', 'hijriDateDisplay',
+          'eventTimeDisplay', 'venueName', 'venueAddress', 'mapsUrl',
+          'whatsappNumber', 'openingGreeting', 'invitationBody',
+          'closingNote', 'showGiftSection', 'giftAccounts',
+          'qrisEnabled', 'qrisMerchantName', 'qrisNmid', 'qrisPayload', 'qrisImageUrl',
+          'musicEnabled', 'customMusicUrl', 'updatedAt'
+        ]) &&
+        data.babyFullName is string && data.babyFullName.size() >= 1 && data.babyFullName.size() <= 120 &&
+        data.babyNickname is string && data.babyNickname.size() >= 1 && data.babyNickname.size() <= 60 &&
+        data.babyGenderLabel is string && data.babyGenderLabel.size() >= 1 && data.babyGenderLabel.size() <= 60 &&
+        (!('childOrder' in data) || (data.childOrder is string && data.childOrder.size() <= 80)) &&
+        (!('nameMeaning' in data) || (data.nameMeaning is string && data.nameMeaning.size() <= 800)) &&
+        (!('birthDateText' in data) || (data.birthDateText is string && data.birthDateText.size() <= 80)) &&
+        (!('birthTimeText' in data) || (data.birthTimeText is string && data.birthTimeText.size() <= 40)) &&
+        (!('birthWeight' in data) || (data.birthWeight is string && data.birthWeight.size() <= 30)) &&
+        (!('birthLength' in data) || (data.birthLength is string && data.birthLength.size() <= 30)) &&
+        data.fatherName is string && data.fatherName.size() >= 1 && data.fatherName.size() <= 100 &&
+        data.motherName is string && data.motherName.size() >= 1 && data.motherName.size() <= 100 &&
+        data.eventTitle is string && data.eventTitle.size() >= 1 && data.eventTitle.size() <= 120 &&
+        data.eventDateISO is string && data.eventDateISO.size() >= 1 && data.eventDateISO.size() <= 40 &&
+        data.eventDateDisplay is string && data.eventDateDisplay.size() >= 1 && data.eventDateDisplay.size() <= 80 &&
+        (!('hijriDateDisplay' in data) || (data.hijriDateDisplay is string && data.hijriDateDisplay.size() <= 80)) &&
+        (!('eventTimeDisplay' in data) || (data.eventTimeDisplay is string && data.eventTimeDisplay.size() <= 80)) &&
+        data.venueName is string && data.venueName.size() >= 1 && data.venueName.size() <= 120 &&
+        (!('venueAddress' in data) || (data.venueAddress is string && data.venueAddress.size() <= 400)) &&
+        (!('mapsUrl' in data) || (data.mapsUrl is string && data.mapsUrl.size() <= 400)) &&
+        (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 30)) &&
+        (!('openingGreeting' in data) || (data.openingGreeting is string && data.openingGreeting.size() <= 600)) &&
+        (!('invitationBody' in data) || (data.invitationBody is string && data.invitationBody.size() <= 600)) &&
+        (!('closingNote' in data) || (data.closingNote is string && data.closingNote.size() <= 600)) &&
+        data.showGiftSection is bool &&
+        data.giftAccounts is list && data.giftAccounts.size() <= 5 &&
+        (data.giftAccounts.size() == 0 || isValidGiftAccountItem(data.giftAccounts[0])) &&
+        (!('qrisEnabled' in data) || data.qrisEnabled is bool) &&
+        (!('qrisMerchantName' in data) || (data.qrisMerchantName is string && data.qrisMerchantName.size() <= 100)) &&
+        (!('qrisNmid' in data) || (data.qrisNmid is string && data.qrisNmid.size() <= 40)) &&
+        (!('qrisPayload' in data) || (data.qrisPayload is string && data.qrisPayload.size() <= 600)) &&
+        (!('qrisImageUrl' in data) || (data.qrisImageUrl is string && data.qrisImageUrl.size() <= 400)) &&
+        (!('musicEnabled' in data) || data.musicEnabled is bool) &&
+        (!('customMusicUrl' in data) || (data.customMusicUrl is string && data.customMusicUrl.size() <= 400)) &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    // Startup connection probe
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // Admin directory (server/console-managed only)
+    match /admins/{userId} {
+      allow get: if isSignedIn() && request.auth.uid == userId;
+      allow write: if false;
+    }
+
+    // Guest wishes & RSVP submissions (publicly readable & creatable, admin-moderated)
+    match /wishes/{wishId} {
+      allow get: if isValidId(wishId);
+      allow list: if request.query.limit != null && request.query.limit <= 100;
+      allow create: if isValidId(wishId) &&
+        isValidWish(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(wishId) &&
+        isValidWish(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'attendance', 'guestsCount', 'message']);
+      allow delete: if isAdmin() && isValidId(wishId);
+    }
+
+    // Invitation public configuration (single document 'invitation')
+    match /settings/{settingId} {
+      allow get: if settingId == 'invitation';
+      allow create, update: if isAdmin() &&
+        settingId == 'invitation' &&
+        isValidInvitationSettings(incoming());
+    }
+  }
+}

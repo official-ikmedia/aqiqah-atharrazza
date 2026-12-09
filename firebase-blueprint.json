@@ -1,0 +1,103 @@
+{
+  "entities": {
+    "GuestWish": {
+      "title": "GuestWish",
+      "description": "Ucapan doa dan konfirmasi kehadiran (RSVP) dari tamu undangan Aqiqah.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Nama tamu yang mengirimkan ucapan dan konfirmasi kehadiran."
+        },
+        "attendance": {
+          "type": "string",
+          "enum": ["Hadir", "InsyaAllah Hadir", "Berhalangan"],
+          "maxLength": 30,
+          "description": "Status kehadiran tamu."
+        },
+        "guestsCount": {
+          "type": "integer",
+          "description": "Perkiraan jumlah tamu yang hadir (0-20)."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Pesan doa dan ucapan dari tamu."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu server saat ucapan dikirim."
+        }
+      },
+      "required": ["name", "attendance", "guestsCount", "message", "createdAt"]
+    },
+    "InvitationSettings": {
+      "title": "InvitationSettings",
+      "description": "Konfigurasi publik undangan Aqiqah yang dikelola oleh admin melalui dashboard.",
+      "type": "object",
+      "properties": {
+        "babyFullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "babyNickname": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "babyGenderLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "childOrder": { "type": "string", "maxLength": 80 },
+        "nameMeaning": { "type": "string", "maxLength": 800 },
+        "birthDateText": { "type": "string", "maxLength": 80 },
+        "birthTimeText": { "type": "string", "maxLength": 40 },
+        "birthWeight": { "type": "string", "maxLength": 30 },
+        "birthLength": { "type": "string", "maxLength": 30 },
+        "fatherName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "motherName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "eventTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "eventDateISO": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "eventDateDisplay": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "hijriDateDisplay": { "type": "string", "maxLength": 80 },
+        "eventTimeDisplay": { "type": "string", "maxLength": 80 },
+        "venueName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "venueAddress": { "type": "string", "maxLength": 400 },
+        "mapsUrl": { "type": "string", "maxLength": 400 },
+        "whatsappNumber": { "type": "string", "maxLength": 30 },
+        "openingGreeting": { "type": "string", "maxLength": 600 },
+        "invitationBody": { "type": "string", "maxLength": 600 },
+        "closingNote": { "type": "string", "maxLength": 600 },
+        "showGiftSection": { "type": "boolean" },
+        "giftAccounts": { "type": "array", "description": "Daftar maksimal 5 rekening tanda terima kasih." },
+        "qrisEnabled": { "type": "boolean" },
+        "qrisMerchantName": { "type": "string", "maxLength": 100 },
+        "qrisNmid": { "type": "string", "maxLength": 40 },
+        "qrisPayload": { "type": "string", "maxLength": 600 },
+        "qrisImageUrl": { "type": "string", "maxLength": 400 },
+        "musicEnabled": { "type": "boolean" },
+        "customMusicUrl": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "babyFullName",
+        "babyNickname",
+        "babyGenderLabel",
+        "fatherName",
+        "motherName",
+        "eventTitle",
+        "eventDateISO",
+        "eventDateDisplay",
+        "venueName",
+        "showGiftSection",
+        "giftAccounts",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/wishes/{wishId}": {
+      "schema": { "$ref": "#/entities/GuestWish" },
+      "description": "Daftar ucapan doa dan konfirmasi kehadiran tamu undangan."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/InvitationSettings" },
+      "description": "Pengaturan data undangan yang dikelola admin (dokumen invitation)."
+    }
+  }
+}
