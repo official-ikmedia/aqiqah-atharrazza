@@ -45,7 +45,7 @@ type AttendanceFilter = 'Semua' | AttendanceStatus;
 
 function getCleanInvitationBaseUrl(): string {
   if (typeof window === 'undefined') {
-    return 'https://undangan-aqiqah-anda.github.io/';
+    return 'https://official-ikmedia.github.io/aqiqah-atharrazza/';
   }
   const url = new URL(window.location.href);
   url.searchParams.delete('dashboard');
@@ -73,33 +73,6 @@ function sanitizeBaseUrlInput(raw: string): string {
   }
 }
 
-function buildDefaultWaText(
-  data: InvitationData,
-  guestName: string,
-  inviteUrl: string
-): string {
-  return [
-    `*Assalamu'alaikum Warahmatullahi Wabarakatuh*`,
-    ``,
-    `Kepada Yth. *${guestName.trim() || 'Bapak/Ibu/Saudara/i'}*,`,
-    ``,
-    `Dengan memohon rahmat dan ridho Allah SWT, kami mengundang Bapak/Ibu/Saudara/i untuk menghadiri acara *${data.eventTitle}* putra kami:`,
-    ``,
-    `*${data.babyFullName}*`,
-    `${data.babyGenderLabel} dari ${data.fatherName} & ${data.motherName}`,
-    ``,
-    `Hari/Tanggal: ${data.eventDateDisplay} (${data.hijriDateDisplay})`,
-    `Waktu: ${data.eventTimeDisplay}`,
-    `Tempat: ${data.venueName}`,
-    ``,
-    `Informasi lengkap & konfirmasi kehadiran dapat dibuka melalui tautan berikut:`,
-    `${inviteUrl}`,
-    ``,
-    `Atas doa restu dan kehadirannya kami ucapkan jazakumullahu khairan katsiran.`,
-    `*Wassalamu'alaikum Warahmatullahi Wabarakatuh*`,
-  ].join('\n');
-}
-
 export function AdminDashboard({
   data,
   wishes,
@@ -122,12 +95,11 @@ export function AdminDashboard({
   const [searchQuery, setSearchQuery] = useState('');
   const [attendanceFilter, setAttendanceFilter] = useState<AttendanceFilter>('Semua');
 
-  const [guestInput, setGuestInput] = useState('Bapak Ahmad & Keluarga');
+  const [guestInput, setGuestInput] = useState('Kak Awie');
   const [baseUrlInput, setBaseUrlInput] = useState<string>(getCleanInvitationBaseUrl);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedWa, setCopiedWa] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
-  const [customWaText, setCustomWaText] = useState<string | null>(null);
 
   const stats = useMemo(() => {
     const hadir = wishes.filter((w) => w.attendance === 'Hadir').length;
@@ -166,17 +138,30 @@ export function AdminDashboard({
     window.setTimeout(() => setSavedNotice(false), 1800);
   };
 
-  const cleanBase = sanitizeBaseUrlInput(baseUrlInput) || 'https://undangan-aqiqah-anda.github.io';
+  const cleanBase =
+    sanitizeBaseUrlInput(baseUrlInput) ||
+    'https://official-ikmedia.github.io/aqiqah-atharrazza';
   const generatedUrl = `${cleanBase}/?to=${encodeURIComponent(
     guestInput.trim() || 'Tamu Undangan'
   )}`;
 
-  const defaultWaBroadcastText = useMemo(
-    () => buildDefaultWaText(data, guestInput, generatedUrl),
-    [data, guestInput, generatedUrl]
-  );
-  const isWaManuallyEdited = customWaText !== null;
-  const activeWaText = customWaText ?? defaultWaBroadcastText;
+  const waBroadcastText = [
+    `*Assalamu'alaikum Warahmatullahi Wabarakatuh*`,
+    ``,
+    `Kepada Yth. *${guestInput.trim() || 'Bapak/Ibu/Saudara/i'}*,`,
+    ``,
+    `Dengan memohon rahmat dan ridho Allah SWT, kami mengundang Bapak/Ibu/Saudara/i untuk menghadiri acara *${data.eventTitle}* putra kami:`,
+    ``,
+    `*${data.babyFullName}*`,
+    ``,
+    `Informasi lengkap & konfirmasi kehadiran dapat dibuka melalui tautan undangan berikut:`,
+    `${generatedUrl}`,
+    ``,
+    `Atas doa restu dan kehadirannya kami ucapkan jazakumullahu khairan katsiran.`,
+    `*Wassalamu'alaikum Warahmatullahi Wabarakatuh*`,
+    ``,
+    `*Ian Konjo & Ririi*`,
+  ].join('\n');
 
   const handleCopy = async (text: string, type: 'link' | 'wa') => {
     try {
@@ -931,7 +916,7 @@ export const DEFAULT_WISHES: GuestWish[] = ${JSON.stringify(wishes, null, 2)};
                     type="url"
                     value={baseUrlInput}
                     onChange={(e) => setBaseUrlInput(e.target.value)}
-                    placeholder="https://username.github.io/undangan-aqiqah"
+                    placeholder="https://official-ikmedia.github.io/aqiqah-atharrazza"
                     className="w-full px-3 py-2 text-sm bg-[#FAF5EA]/60 border border-[#C99E52]/40 rounded-lg"
                   />
                 </div>
@@ -978,51 +963,23 @@ export const DEFAULT_WISHES: GuestWish[] = ${JSON.stringify(wishes, null, 2)};
               </div>
 
               <div className="p-4 sm:p-5 bg-[#FAF5EA] border border-[#C99E52]/35 rounded-xl space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <label
-                      htmlFor="wa-template-editor"
-                      className="block text-xs font-semibold text-[#936829]"
-                    >
-                      Template Pesan WhatsApp Siap Kirim (Bisa Diedit Manual)
-                    </label>
-                    <p className="text-[11px] text-[#4A5D4E] mt-0.5">
-                      {isWaManuallyEdited
-                        ? 'Menggunakan teks editan manual Anda. Klik Reset untuk kembali mengikuti nama tamu & tautan otomatis.'
-                        : 'Otomatis mengikuti nama tamu dan tautan di atas. Klik kotak teks di bawah untuk mengubah isinya sesuka Anda.'}
-                    </p>
-                  </div>
-                  {isWaManuallyEdited && (
-                    <button
-                      type="button"
-                      onClick={() => setCustomWaText(null)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#FDFBF6] text-[#936829] border border-[#C99E52]/40 rounded-lg hover:bg-[#F2E8D5] whitespace-nowrap"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Reset ke Template Bawaan</span>
-                    </button>
-                  )}
-                </div>
-
-                <textarea
-                  id="wa-template-editor"
-                  rows={14}
-                  value={activeWaText}
-                  onChange={(e) => setCustomWaText(e.target.value)}
-                  className="w-full font-sans text-xs sm:text-sm text-[#2F3E46] bg-[#FDFBF6] p-4 rounded-lg border border-[#C99E52]/35 leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-[#C99E52]/40"
-                />
-
+                <p className="text-xs font-semibold text-[#936829]">
+                  Template Pesan WhatsApp Siap Kirim
+                </p>
+                <pre className="whitespace-pre-wrap font-sans text-xs sm:text-sm text-[#2F3E46] bg-[#FDFBF6] p-4 rounded-lg border border-[#C99E52]/25 leading-relaxed">
+                  {waBroadcastText}
+                </pre>
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={() => handleCopy(activeWaText, 'wa')}
+                    onClick={() => handleCopy(waBroadcastText, 'wa')}
                     className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#4A5D4E] text-[#FAF5EA] rounded-lg hover:bg-[#38473B] whitespace-nowrap"
                   >
                     {copiedWa ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
                     <span>{copiedWa ? 'Pesan WA Tersalin' : 'Salin Pesan WhatsApp'}</span>
                   </button>
                   <a
-                    href={`https://wa.me/?text=${encodeURIComponent(activeWaText)}`}
+                    href={`https://wa.me/?text=${encodeURIComponent(waBroadcastText)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0F273B] text-[#FAF5EA] rounded-lg hover:bg-[#173752] whitespace-nowrap"

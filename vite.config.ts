@@ -23,7 +23,7 @@ function resolvePublicSiteUrl(): string {
       return `https://${owner}.github.io/${repo}`;
     }
   }
-  return '';
+  return 'https://official-ikmedia.github.io/aqiqah-atharrazza';
 }
 
 export default defineConfig(() => {
