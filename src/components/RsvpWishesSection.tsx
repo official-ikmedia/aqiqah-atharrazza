@@ -3,7 +3,6 @@ import { Check, Copy, Gift, Send } from 'lucide-react';
 import { AttendanceStatus, GuestWish, InvitationData } from '../types/invitation';
 import { formatWhatsAppNumber } from '../utils/calendar';
 import { GiftProviderLogo } from './GiftLogos';
-import { QrisGiftCard } from './QrisGiftCard';
 import { SectionReveal } from './SectionReveal';
 
 interface RsvpWishesSectionProps {
@@ -298,8 +297,8 @@ export function RsvpWishesSection({
           </div>
         </div>
 
-        {/* Tanda Terima Kasih: Bank BRI, Bank Sulselbar, DANA, dan QRIS */}
-        {data.showGiftSection && (activeGiftAccounts.length > 0 || data.qrisEnabled !== false) && (
+        {/* Tanda Terima Kasih: Bank BRI, Bank Sulselbar, dan DANA */}
+        {data.showGiftSection && activeGiftAccounts.length > 0 && (
           <div className="mt-16">
             <div className="text-center max-w-xl mx-auto mb-8">
               <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#F2E8D5] text-[#936829] mb-3">
@@ -313,8 +312,7 @@ export function RsvpWishesSection({
               </p>
             </div>
 
-            {activeGiftAccounts.length > 0 && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                 {activeGiftAccounts.map((acc) => {
                   const isCopied = copiedId === acc.id;
                   return (
@@ -356,10 +354,7 @@ export function RsvpWishesSection({
                     </div>
                   );
                 })}
-              </div>
-            )}
-
-            {data.qrisEnabled !== false && <QrisGiftCard data={data} />}
+            </div>
           </div>
         )}
       </SectionReveal>

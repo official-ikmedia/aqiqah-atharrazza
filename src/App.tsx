@@ -23,7 +23,7 @@ import {
 import { GuestWish, InvitationData } from './types/invitation';
 import { islamicAudioEngine } from './utils/islamicAudio';
 
-const STORAGE_DATA_KEY = 'aqiqah_invitation_config_v5';
+const STORAGE_DATA_KEY = 'aqiqah_invitation_config_v6';
 const ADMIN_EMAIL = 'officialikmedia271@gmail.com';
 
 function getGuestNameFromUrl(): string {

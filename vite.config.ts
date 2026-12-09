@@ -4,12 +4,52 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+function resolvePublicSiteUrl(): string {
+  const custom = process.env.VITE_SITE_URL?.trim();
+  if (custom) {
+    return custom.replace(/\/+$/, '');
+  }
+  const netlifyUrl = process.env.URL?.trim();
+  if (netlifyUrl && netlifyUrl.startsWith('http')) {
+    return netlifyUrl.replace(/\/+$/, '');
+  }
+  const ghRepo = process.env.GITHUB_REPOSITORY?.trim();
+  if (ghRepo && ghRepo.includes('/')) {
+    const [owner, repo] = ghRepo.split('/');
+    if (owner && repo) {
+      if (repo.toLowerCase() === `${owner.toLowerCase()}.github.io`) {
+        return `https://${owner}.github.io`;
+      }
+      return `https://${owner}.github.io/${repo}`;
+    }
+  }
+  return '';
+}
+
 export default defineConfig(() => {
+  const siteOrigin = resolvePublicSiteUrl();
+
   return {
     base: './',
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'resolve-social-preview-urls',
+        transformIndexHtml(html) {
+          if (!siteOrigin) {
+            return html;
+          }
+          const absolutePreviewUrl = `${siteOrigin}/assets/aistudio/Azza_d24cc410.jpeg`;
+          const updatedHtml = html
+            .replace(/\.\/assets\/aistudio\/Azza_d24cc410\.jpeg/g, absolutePreviewUrl)
+            .replace(
+              /<meta property="og:type" content="website" \/>/,
+              `<meta property="og:type" content="website" />\n    <meta property="og:url" content="${siteOrigin}/" />\n    <link rel="canonical" href="${siteOrigin}/" />`
+            );
+          return updatedHtml;
+        },
+      },
       // Copies src/assets into dist/ and mirrors build output into docs/
       // so GitHub Pages works both via GitHub Actions (dist/) and Branch (/docs).
       {

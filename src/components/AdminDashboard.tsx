@@ -73,6 +73,33 @@ function sanitizeBaseUrlInput(raw: string): string {
   }
 }
 
+function buildDefaultWaText(
+  data: InvitationData,
+  guestName: string,
+  inviteUrl: string
+): string {
+  return [
+    `*Assalamu'alaikum Warahmatullahi Wabarakatuh*`,
+    ``,
+    `Kepada Yth. *${guestName.trim() || 'Bapak/Ibu/Saudara/i'}*,`,
+    ``,
+    `Dengan memohon rahmat dan ridho Allah SWT, kami mengundang Bapak/Ibu/Saudara/i untuk menghadiri acara *${data.eventTitle}* putra kami:`,
+    ``,
+    `*${data.babyFullName}*`,
+    `${data.babyGenderLabel} dari ${data.fatherName} & ${data.motherName}`,
+    ``,
+    `Hari/Tanggal: ${data.eventDateDisplay} (${data.hijriDateDisplay})`,
+    `Waktu: ${data.eventTimeDisplay}`,
+    `Tempat: ${data.venueName}`,
+    ``,
+    `Informasi lengkap & konfirmasi kehadiran dapat dibuka melalui tautan berikut:`,
+    `${inviteUrl}`,
+    ``,
+    `Atas doa restu dan kehadirannya kami ucapkan jazakumullahu khairan katsiran.`,
+    `*Wassalamu'alaikum Warahmatullahi Wabarakatuh*`,
+  ].join('\n');
+}
+
 export function AdminDashboard({
   data,
   wishes,
@@ -100,6 +127,7 @@ export function AdminDashboard({
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedWa, setCopiedWa] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [customWaText, setCustomWaText] = useState<string | null>(null);
 
   const stats = useMemo(() => {
     const hadir = wishes.filter((w) => w.attendance === 'Hadir').length;
@@ -143,26 +171,12 @@ export function AdminDashboard({
     guestInput.trim() || 'Tamu Undangan'
   )}`;
 
-  const waBroadcastText = [
-    `*Assalamu'alaikum Warahmatullahi Wabarakatuh*`,
-    ``,
-    `Kepada Yth. *${guestInput.trim() || 'Bapak/Ibu/Saudara/i'}*,`,
-    ``,
-    `Dengan memohon rahmat dan ridho Allah SWT, kami mengundang Bapak/Ibu/Saudara/i untuk menghadiri acara *${data.eventTitle}* putra kami:`,
-    ``,
-    `*${data.babyFullName}*`,
-    `${data.babyGenderLabel} dari ${data.fatherName} & ${data.motherName}`,
-    ``,
-    `Hari/Tanggal: ${data.eventDateDisplay} (${data.hijriDateDisplay})`,
-    `Waktu: ${data.eventTimeDisplay}`,
-    `Tempat: ${data.venueName}`,
-    ``,
-    `Informasi lengkap & konfirmasi kehadiran dapat dibuka melalui tautan berikut:`,
-    `${generatedUrl}`,
-    ``,
-    `Atas doa restu dan kehadirannya kami ucapkan jazakumullahu khairan katsiran.`,
-    `*Wassalamu'alaikum Warahmatullahi Wabarakatuh*`,
-  ].join('\n');
+  const defaultWaBroadcastText = useMemo(
+    () => buildDefaultWaText(data, guestInput, generatedUrl),
+    [data, guestInput, generatedUrl]
+  );
+  const isWaManuallyEdited = customWaText !== null;
+  const activeWaText = customWaText ?? defaultWaBroadcastText;
 
   const handleCopy = async (text: string, type: 'link' | 'wa') => {
     try {
@@ -848,83 +862,6 @@ export const DEFAULT_WISHES: GuestWish[] = ${JSON.stringify(wishes, null, 2)};
                   </div>
                 )}
 
-                {data.showGiftSection && (
-                  <div className="p-4 sm:p-5 bg-[#FAF5EA]/70 border border-[#C99E52]/35 rounded-xl space-y-4">
-                    <div className="flex items-center justify-between gap-4">
-                      <div>
-                        <h4 className="text-xs sm:text-sm font-semibold text-[#0F273B]">
-                          QR Code QRIS (Pembayaran Digital)
-                        </h4>
-                        <p className="text-xs text-[#4A5D4E]">
-                          Atur QRIS Anda sendiri dengan mengisi kode teks QRIS (hasil scan QRIS asli Anda) atau link gambar QRIS.
-                        </p>
-                      </div>
-                      <label className="inline-flex items-center gap-2 text-xs font-medium text-[#0F273B] shrink-0">
-                        <input
-                          type="checkbox"
-                          checked={data.qrisEnabled !== false}
-                          onChange={(e) => updateField('qrisEnabled', e.target.checked)}
-                          className="w-4 h-4 accent-[#0F273B]"
-                        />
-                        <span>Aktif</span>
-                      </label>
-                    </div>
-
-                    {data.qrisEnabled !== false && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-xs font-semibold text-[#4A5D4E] mb-1">
-                            Nama Penerima / Merchant QRIS
-                          </label>
-                          <input
-                            type="text"
-                            value={data.qrisMerchantName ?? ''}
-                            onChange={(e) => updateField('qrisMerchantName', e.target.value)}
-                            placeholder="Aqiqah Atharrazza Sayyid Ali"
-                            className="w-full px-3 py-2 text-sm bg-[#FDFBF6] border border-[#C99E52]/40 rounded-lg"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold text-[#4A5D4E] mb-1">
-                            NMID QRIS
-                          </label>
-                          <input
-                            type="text"
-                            value={data.qrisNmid ?? ''}
-                            onChange={(e) => updateField('qrisNmid', e.target.value)}
-                            placeholder="ID1020068912345"
-                            className="w-full px-3 py-2 text-sm bg-[#FDFBF6] border border-[#C99E52]/40 rounded-lg tabular-nums"
-                          />
-                        </div>
-                        <div className="sm:col-span-2">
-                          <label className="block text-xs font-semibold text-[#4A5D4E] mb-1">
-                            Kode Teks / Payload QRIS Asli Anda (opsional, mulai dengan 000201...)
-                          </label>
-                          <textarea
-                            rows={2}
-                            value={data.qrisPayload ?? ''}
-                            onChange={(e) => updateField('qrisPayload', e.target.value)}
-                            placeholder="Tempelkan string QRIS dari aplikasi merchant / hasil baca QRIS Anda (kosongkan untuk memakai QRIS bawaan)."
-                            className="w-full px-3 py-2 text-xs sm:text-sm bg-[#FDFBF6] border border-[#C99E52]/40 rounded-lg font-mono"
-                          />
-                        </div>
-                        <div className="sm:col-span-2">
-                          <label className="block text-xs font-semibold text-[#4A5D4E] mb-1">
-                            URL Gambar QRIS Kustom (opsional, jika sudah mengunggah gambar QRIS sendiri)
-                          </label>
-                          <input
-                            type="text"
-                            value={data.qrisImageUrl ?? ''}
-                            onChange={(e) => updateField('qrisImageUrl', e.target.value)}
-                            placeholder="Contoh: ./assets/qris.png atau kosongkan untuk QR Code otomatis"
-                            className="w-full px-3 py-2 text-sm bg-[#FDFBF6] border border-[#C99E52]/40 rounded-lg"
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
                 <div className="max-w-md">
                   <label className="block text-xs font-semibold text-[#4A5D4E] mb-1">
                     Nomor WhatsApp Orang Tua (untuk RSVP langsung)
@@ -1041,23 +978,51 @@ export const DEFAULT_WISHES: GuestWish[] = ${JSON.stringify(wishes, null, 2)};
               </div>
 
               <div className="p-4 sm:p-5 bg-[#FAF5EA] border border-[#C99E52]/35 rounded-xl space-y-3">
-                <p className="text-xs font-semibold text-[#936829]">
-                  Template Pesan WhatsApp Siap Kirim
-                </p>
-                <pre className="whitespace-pre-wrap font-sans text-xs sm:text-sm text-[#2F3E46] bg-[#FDFBF6] p-4 rounded-lg border border-[#C99E52]/25 leading-relaxed">
-                  {waBroadcastText}
-                </pre>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <label
+                      htmlFor="wa-template-editor"
+                      className="block text-xs font-semibold text-[#936829]"
+                    >
+                      Template Pesan WhatsApp Siap Kirim (Bisa Diedit Manual)
+                    </label>
+                    <p className="text-[11px] text-[#4A5D4E] mt-0.5">
+                      {isWaManuallyEdited
+                        ? 'Menggunakan teks editan manual Anda. Klik Reset untuk kembali mengikuti nama tamu & tautan otomatis.'
+                        : 'Otomatis mengikuti nama tamu dan tautan di atas. Klik kotak teks di bawah untuk mengubah isinya sesuka Anda.'}
+                    </p>
+                  </div>
+                  {isWaManuallyEdited && (
+                    <button
+                      type="button"
+                      onClick={() => setCustomWaText(null)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#FDFBF6] text-[#936829] border border-[#C99E52]/40 rounded-lg hover:bg-[#F2E8D5] whitespace-nowrap"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reset ke Template Bawaan</span>
+                    </button>
+                  )}
+                </div>
+
+                <textarea
+                  id="wa-template-editor"
+                  rows={14}
+                  value={activeWaText}
+                  onChange={(e) => setCustomWaText(e.target.value)}
+                  className="w-full font-sans text-xs sm:text-sm text-[#2F3E46] bg-[#FDFBF6] p-4 rounded-lg border border-[#C99E52]/35 leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-[#C99E52]/40"
+                />
+
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={() => handleCopy(waBroadcastText, 'wa')}
+                    onClick={() => handleCopy(activeWaText, 'wa')}
                     className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#4A5D4E] text-[#FAF5EA] rounded-lg hover:bg-[#38473B] whitespace-nowrap"
                   >
                     {copiedWa ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
                     <span>{copiedWa ? 'Pesan WA Tersalin' : 'Salin Pesan WhatsApp'}</span>
                   </button>
                   <a
-                    href={`https://wa.me/?text=${encodeURIComponent(waBroadcastText)}`}
+                    href={`https://wa.me/?text=${encodeURIComponent(activeWaText)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0F273B] text-[#FAF5EA] rounded-lg hover:bg-[#173752] whitespace-nowrap"
