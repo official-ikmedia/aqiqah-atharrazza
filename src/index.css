@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Story Script", cursive, Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-arabic: "Amiri", Georgia, serif;
+
+  --color-cream-50: #FDFBF6;
+  --color-cream-100: #FAF5EA;
+  --color-cream-200: #F2E8D5;
+  --color-cream-300: #E5D4B7;
+
+  --color-navy-950: #091926;
+  --color-navy-900: #0F273B;
+  --color-navy-800: #173752;
+  --color-navy-700: #254B6B;
+
+  --color-gold-300: #DFBE7A;
+  --color-gold-400: #C99E52;
+  --color-gold-500: #B4843E;
+  --color-gold-600: #936829;
+
+  --color-sage-500: #5F7363;
+  --color-sage-600: #4A5D4E;
+  --color-sage-700: #38473B;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #FAF5EA;
+    color: #122B40;
+  }
+
+  @media (min-width: 1024px) {
+    html {
+      scroll-padding-top: 4.5rem;
+    }
+  }
+
+  h1, h2, h3, .font-display, .font-serif {
+    font-family: var(--font-serif);
+    font-synthesis: none;
+    text-wrap: balance;
+  }
+}
+
+.font-arabic {
+  font-family: var(--font-arabic);
+  direction: rtl;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

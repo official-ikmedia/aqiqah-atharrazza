@@ -1,0 +1,304 @@
+import { useEffect, useState } from 'react';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
+import { AdminDashboard } from './components/AdminDashboard';
+import { BabyProfileSection } from './components/BabyProfileSection';
+import { EventDetailsSection } from './components/EventDetailsSection';
+import { HeroInvitation } from './components/HeroInvitation';
+import { MobileBottomNav } from './components/MobileBottomNav';
+import { MusicPlayerButton } from './components/MusicPlayerButton';
+import { Navbar } from './components/Navbar';
+import { OpeningCover } from './components/OpeningCover';
+import { MosqueWaveFooter } from './components/Ornaments';
+import { RsvpWishesSection } from './components/RsvpWishesSection';
+import { DEFAULT_INVITATION, DEFAULT_WISHES } from './data/defaultInvitation';
+import { GuestWish, InvitationData } from './types/invitation';
+import { islamicAudioEngine } from './utils/islamicAudio';
+
+const STORAGE_DATA_KEY = 'aqiqah_invitation_config_v5';
+const STORAGE_WISHES_KEY = 'aqiqah_guest_wishes_v3';
+
+function getGuestNameFromUrl(): string {
+  if (typeof window === 'undefined') {
+    return 'Bapak/Ibu/Saudara/i & Keluarga';
+  }
+  const params = new URLSearchParams(window.location.search);
+  const to = params.get('to') || params.get('kepada') || params.get('tamu');
+  if (to && to.trim().length > 0) {
+    return to.trim();
+  }
+  return 'Bapak/Ibu/Saudara/i & Keluarga';
+}
+
+function isDashboardRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  if (
+    params.has('dashboard') ||
+    params.has('admin') ||
+    params.get('mode') === 'dashboard' ||
+    params.get('mode') === 'admin'
+  ) {
+    return true;
+  }
+  const hash = window.location.hash.toLowerCase();
+  return (
+    hash === '#dashboard' ||
+    hash === '#/dashboard' ||
+    hash === '#admin' ||
+    hash === '#/admin'
+  );
+}
+
+export default function App() {
+  const [invitationData, setInvitationData] = useState<InvitationData>(() => {
+    if (typeof window === 'undefined') return DEFAULT_INVITATION;
+    try {
+      const saved = window.localStorage.getItem(STORAGE_DATA_KEY);
+      if (saved) {
+        return { ...DEFAULT_INVITATION, ...JSON.parse(saved) };
+      }
+    } catch {
+      // Fallback to default config
+    }
+    return DEFAULT_INVITATION;
+  });
+
+  const [wishes, setWishes] = useState<GuestWish[]>(() => {
+    if (typeof window === 'undefined') return DEFAULT_WISHES;
+    try {
+      const saved = window.localStorage.getItem(STORAGE_WISHES_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // Fallback to default wishes
+    }
+    return DEFAULT_WISHES;
+  });
+
+  const [guestName] = useState<string>(getGuestNameFromUrl);
+  const [isOpened, setIsOpened] = useState(false);
+  const [isDashboardMode, setIsDashboardMode] = useState<boolean>(isDashboardRoute);
+  const [isMusicPlaying, setIsMusicPlaying] = useState(false);
+  const [hasManuallyPausedMusic, setHasManuallyPausedMusic] = useState(false);
+
+  useEffect(() => {
+    const syncRoute = () => setIsDashboardMode(isDashboardRoute());
+    window.addEventListener('hashchange', syncRoute);
+    window.addEventListener('popstate', syncRoute);
+    return () => {
+      window.removeEventListener('hashchange', syncRoute);
+      window.removeEventListener('popstate', syncRoute);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isDashboardMode || invitationData.musicEnabled === false) {
+      islamicAudioEngine.pause();
+      setIsMusicPlaying(false);
+    }
+  }, [isDashboardMode, invitationData.musicEnabled]);
+
+  useEffect(() => {
+    return () => {
+      islamicAudioEngine.pause();
+    };
+  }, []);
+
+  const handleUpdateInvitation = (updated: InvitationData) => {
+    setInvitationData(updated);
+    try {
+      window.localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(updated));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_WISHES_KEY, JSON.stringify(wishes));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [wishes]);
+
+  useEffect(() => {
+    if (isDashboardMode) {
+      document.title = `Dashboard Undangan Aqiqah ${invitationData.babyNickname}`;
+      return;
+    }
+    document.title = `Undangan Aqiqah ${invitationData.babyNickname} — ${invitationData.babyFullName}`;
+  }, [invitationData.babyFullName, invitationData.babyNickname, isDashboardMode]);
+
+  const handleAddWish = (newWish: Omit<GuestWish, 'id' | 'createdAt'>) => {
+    const wishEntry: GuestWish = {
+      ...newWish,
+      id: `wish-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    };
+    setWishes((prev) => [wishEntry, ...prev]);
+  };
+
+  const handleDeleteWish = (id: string) => {
+    setWishes((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const handleResetConfig = () => {
+    setInvitationData(DEFAULT_INVITATION);
+    try {
+      window.localStorage.removeItem(STORAGE_DATA_KEY);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const handleOpenGuestPreview = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('dashboard');
+    url.searchParams.delete('admin');
+    url.searchParams.delete('mode');
+    url.hash = '';
+    window.history.pushState({}, '', url.toString());
+    setIsOpened(false);
+    setHasManuallyPausedMusic(false);
+    setIsDashboardMode(false);
+  };
+
+  const handleToggleMusic = () => {
+    if (isMusicPlaying) {
+      setHasManuallyPausedMusic(true);
+      islamicAudioEngine.pause();
+      setIsMusicPlaying(false);
+      return;
+    }
+    setHasManuallyPausedMusic(false);
+    void islamicAudioEngine.play(invitationData.customMusicUrl).then((started) => {
+      setIsMusicPlaying(started);
+    });
+  };
+
+  const handleOpenInvitation = (targetId?: string) => {
+    setIsOpened(true);
+    if (invitationData.musicEnabled !== false && !hasManuallyPausedMusic && !isMusicPlaying) {
+      void islamicAudioEngine.play(invitationData.customMusicUrl).then((started) => {
+        setIsMusicPlaying(started);
+      });
+    }
+    window.requestAnimationFrame(() => {
+      if (targetId && targetId !== 'sampul') {
+        window.setTimeout(() => {
+          const targetEl = document.getElementById(targetId);
+          if (targetEl) {
+            targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }, 320);
+        return;
+      }
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    });
+  };
+
+  if (isDashboardMode) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <AdminDashboard
+          data={invitationData}
+          wishes={wishes}
+          onUpdate={handleUpdateInvitation}
+          onReset={handleResetConfig}
+          onDeleteWish={handleDeleteWish}
+          onOpenGuestPreview={handleOpenGuestPreview}
+        />
+      </MotionConfig>
+    );
+  }
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen flex flex-col bg-[#FAF5EA] text-[#122B40] overflow-x-hidden">
+        <AnimatePresence>
+          {!isOpened && (
+            <motion.div
+              key="opening-cover"
+              initial={{ opacity: 1, scale: 1 }}
+              exit={{
+                opacity: 0,
+                scale: 1.07,
+                transition: { duration: 0.6, ease: [0.16, 1, 0.3, 1] },
+              }}
+              className="fixed inset-0 z-50 overflow-y-auto bg-[#FAF5EA]"
+            >
+              <OpeningCover
+                data={invitationData}
+                guestName={guestName}
+                onOpen={handleOpenInvitation}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {isOpened && (
+          <>
+            <Navbar data={invitationData} visible={isOpened} />
+
+            <motion.div
+              key="main-invitation"
+              initial={{ opacity: 0, scale: 0.965 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+              className="flex-1 flex flex-col origin-top"
+            >
+              <main className="flex-1">
+                <HeroInvitation data={invitationData} />
+                <BabyProfileSection data={invitationData} />
+                <EventDetailsSection data={invitationData} />
+                <RsvpWishesSection
+                  data={invitationData}
+                  wishes={wishes}
+                  onAddWish={handleAddWish}
+                  defaultGuestName={guestName}
+                />
+              </main>
+
+              {/* Closing Salam & Mosque Silhouette Footer matching the attached artwork */}
+              <footer className="bg-[#FAF5EA] pt-14">
+                <div className="max-w-2xl mx-auto px-4 sm:px-6 text-center pb-6">
+                  <p className="text-sm sm:text-base text-[#2F3E46] leading-relaxed mb-5">
+                    {invitationData.closingNote}
+                  </p>
+                  <p className="font-arabic text-2xl sm:text-3xl text-[#936829] mb-3">
+                    وَالسَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللّٰهِ وَبَرَكَاتُهُ
+                  </p>
+                  <p className="font-serif text-xl sm:text-2xl font-normal text-[#0F273B]">
+                    Keluarga {invitationData.fatherName} &amp; {invitationData.motherName}
+                  </p>
+                </div>
+
+                <MosqueWaveFooter />
+
+                <div className="bg-[#0F273B] text-[#FAF5EA]/85 px-4 sm:px-6 pt-5 pb-24 lg:pb-5 border-t border-[#C99E52]/20">
+                  <div className="max-w-5xl mx-auto text-center text-xs">
+                    <p>
+                      Tasyakuran Aqiqah {invitationData.babyFullName} · {invitationData.eventDateDisplay}
+                    </p>
+                  </div>
+                </div>
+              </footer>
+            </motion.div>
+
+            <MobileBottomNav visible={isOpened} />
+          </>
+        )}
+
+        {invitationData.musicEnabled !== false && (
+          <MusicPlayerButton
+            isPlaying={isMusicPlaying}
+            isOpened={isOpened}
+            onToggle={handleToggleMusic}
+          />
+        )}
+      </div>
+    </MotionConfig>
+  );
+}
